@@ -102,4 +102,42 @@ assert_eq "$(cn_freeze_lines)" "BothNode https://github.com/foo/BothNode.git $sh
   "the real checkout's remote and sha win"
 cleanup_sandbox
 
+echo "-- a hand-edited manifest: no final newline, CRLF line endings"
+new_node_sandbox
+printf 'A https://x/A abc\r\nB https://x/B' > "$WORKSPACE/comfy_nodes.txt"
+assert_eq "$(cn_parse | tr '\n' '|')" "A https://x/A abc|B https://x/B HEAD|" "last entry kept, CR stripped"
+cleanup_sandbox
+
+echo "-- a node that could not be fetched stays in the manifest"
+new_node_sandbox
+export CN_FAILED_LIST="$SANDBOX/failed"
+printf 'Gone https://x/Gone abc\nOther https://x/Other HEAD\n' > "$WORKSPACE/comfy_nodes.txt"
+echo Gone > "$CN_FAILED_LIST"
+assert_eq "$(cn_failed_lines)" "Gone https://x/Gone abc" "the failed entry is kept, others are not added"
+mkdir -p "$COMFY_NODES_DIR/Gone"
+assert_eq "$(cn_failed_lines)" "" "once installed it is no longer reported as failed"
+unset CN_FAILED_LIST
+cleanup_sandbox
+
+echo "-- cn_checkout accepts full and abbreviated commits"
+new_node_sandbox
+first="$(fake_node_repo Origin https://x/Origin)"
+origin="$COMFY_NODES_DIR/Origin"
+echo y > "$origin/g.txt"; git -C "$origin" add -A; git -C "$origin" commit -qm y
+git -C "$origin" config uploadpack.allowAnySHA1InWant true
+git -C "$origin" config uploadpack.allowFilter true
+for ref in "$first" "${first:0:12}"; do
+  d="$SANDBOX/co-${#ref}"
+  git init -q "$d"; git -C "$d" remote add origin "file://$origin"
+  cn_checkout "$d" "$ref" >/dev/null 2>&1
+  assert_eq "$(git -C "$d" rev-parse HEAD 2>/dev/null)" "$first" "a ${#ref}-character sha is checked out"
+done
+cleanup_sandbox
+
+echo "-- python's cache folder is not a node"
+new_node_sandbox
+mkdir -p "$COMFY_NODES_DIR/__pycache__"
+assert_eq "$(cn_unrecordable_dirs)" "" "__pycache__ is not reported as unrecordable"
+cleanup_sandbox
+
 echo "SUITE_RESULT $TESTS_RUN $TESTS_FAILED $TESTS_SKIPPED"

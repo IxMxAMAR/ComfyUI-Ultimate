@@ -33,12 +33,13 @@ EOF
 
 cmd_freeze() {
   local lines header
-  lines="$(cn_freeze_lines)"
+  lines="$(cn_freeze_lines; cn_failed_lines)"
   header="$(grep -E '^\s*#' "$MANIFEST" 2>/dev/null)"
   {
     [ -n "$header" ] && echo "$header"
     [ -n "$lines" ] && echo "$lines"
   } > "$MANIFEST.tmp"
+  [ -f "$MANIFEST" ] && cp -f "$MANIFEST" "$MANIFEST.bak"
   mv "$MANIFEST.tmp" "$MANIFEST"
   if [ -z "$lines" ]; then
     echo "No user-installed nodes found — nothing to record."
@@ -86,6 +87,7 @@ cmd_add() {
     echo "Done. Restart ComfyUI to load it."
     return 0
   fi
+  [ -s "$MANIFEST" ] && [ -n "$(tail -c1 "$MANIFEST")" ] && echo >> "$MANIFEST"
   printf '%s %s %s\n' "$name" "$url" "${sha:-HEAD}" >> "$MANIFEST"
   echo "Pinned $name. Installing now..."
   bash /opt/scripts/restore_nodes.sh

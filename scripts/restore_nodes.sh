@@ -46,6 +46,14 @@ EOF
   exit 0
 fi
 
+FAILED_LIST="$(cn_failed_path)"
+: > "$FAILED_LIST"
+
+# Hold the torch stack at the image's build: a transitive requirement (xformers
+# wants torch>=2.10) would otherwise pull a CUDA-13 torch over cu128.
+TORCH_LOCK=/tmp/torch.lock
+grep -E '^(torch|torchvision|torchaudio|triton)==' /opt/constraints.txt > "$TORCH_LOCK" 2>/dev/null
+
 count=0; ok=0; failed=0
 while read -r name url sha; do
   [ -n "$name" ] || continue
@@ -58,31 +66,31 @@ while read -r name url sha; do
   fi
 
   if [ -d "$dest/.git" ]; then
-    cur="$(git -C "$dest" rev-parse HEAD 2>/dev/null)"
-    if [ "$sha" != "HEAD" ] && [ "$cur" = "$sha" ] && [ -f "$dest/.requirements_installed" ]; then
-      log "ok   $name already at $sha (requirements satisfied)"
-      ok=$((ok + 1))
-      continue
-    fi
-    if [ "$sha" != "HEAD" ] && [ "$cur" = "$sha" ]; then
-      log ">>   $name code present at $sha, verifying requirements..."
+    cur="$(git -C "$dest" rev-parse -q --verify HEAD 2>/dev/null)"
+    if [ -z "$cur" ] && [ -z "$(find "$dest" -mindepth 1 -maxdepth 1 ! -name .git -print -quit)" ]; then
+      rm -rf "$dest"      # an interrupted fetch: only .git, nothing to keep
     else
-      rm -rf "$dest"
+      # Update in place. The folder can hold the user's own files, so it is never
+      # deleted, and a failed update keeps the copy that is already there.
+      if [ -z "$cur" ]; then
+        log "WARN $name has files but no commit git can read; leaving it as it is"
+      elif ! cn_update "$dest" "$url" "$sha" >>"$LOG" 2>&1; then
+        log "WARN $name could not be moved to $url ($sha); keeping the installed copy"
+      fi
+      if [ "$(git -C "$dest" rev-parse -q --verify HEAD 2>/dev/null)" != "$cur" ]; then
+        rm -f "$dest/.requirements_installed"
+      elif [ -f "$dest/.requirements_installed" ]; then
+        log "ok   $name at ${cur:0:12} (requirements satisfied)"
+        ok=$((ok + 1))
+        continue
+      fi
     fi
   fi
 
   if [ ! -d "$dest" ]; then
-    if [ "$sha" = "HEAD" ]; then
-      git clone --depth 1 "$url" "$dest" >>"$LOG" 2>&1
-    else
-      git init -q "$dest" >>"$LOG" 2>&1 \
-        && git -C "$dest" remote add origin "$url" >>"$LOG" 2>&1 \
-        && git -C "$dest" fetch -q --depth 1 origin "$sha" >>"$LOG" 2>&1 \
-        && git -C "$dest" checkout -q FETCH_HEAD >>"$LOG" 2>&1
-    fi
-    if [ $? -ne 0 ] || [ ! -d "$dest" ]; then
+    if ! cn_install_new "$dest" "$url" "$sha" >>"$LOG" 2>&1; then
       log "FAIL $name — could not fetch $url ($sha); skipping"
-      rm -rf "$dest"
+      echo "$name" >> "$FAILED_LIST"
       failed=$((failed + 1))
       continue
     fi
@@ -97,7 +105,7 @@ while read -r name url sha; do
     fi
 
     if [ -s "$clean_reqs" ]; then
-      if pip install --cache-dir "$PIP_CACHE_DIR" --extra-index-url "$PIP_EXTRA_INDEX_URL" -r "$clean_reqs" >>"$LOG" 2>&1; then
+      if pip install -c "$TORCH_LOCK" --cache-dir "$PIP_CACHE_DIR" --extra-index-url "$PIP_EXTRA_INDEX_URL" -r "$clean_reqs" >>"$LOG" 2>&1; then
         log "ok   $name installed with requirements"
         touch "$dest/.requirements_installed"
       else
@@ -106,7 +114,7 @@ while read -r name url sha; do
         fallback_ok=1
         while read -r req_line; do
           case "$req_line" in ''|\#*) continue ;; esac
-          if ! pip install --cache-dir "$PIP_CACHE_DIR" --extra-index-url "$PIP_EXTRA_INDEX_URL" "$req_line" >>"$LOG" 2>&1; then
+          if ! pip install -c "$TORCH_LOCK" --cache-dir "$PIP_CACHE_DIR" --extra-index-url "$PIP_EXTRA_INDEX_URL" "$req_line" >>"$LOG" 2>&1; then
             log "WARN   $name skipped failing requirement: $req_line"
             fallback_ok=0
           fi

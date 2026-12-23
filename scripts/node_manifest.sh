@@ -45,7 +45,7 @@ cn_dirname_from_url() {
 cn_parse() {
   local file="${1:-$(cn_manifest_path)}"
   [ -f "$file" ] || return 0
-  while read -r a b c _rest; do
+  while read -r a b c _rest || [ -n "$a" ]; do
     case "$a" in ''|'#'*) continue ;; esac
     if [ -z "$b" ]; then
       # bare URL
@@ -55,7 +55,78 @@ cn_parse() {
     else
       echo "$a $b $c"
     fi
-  done < "$file"
+  done < <(tr -d '\r' < "$file")
+}
+
+# Names whose last restore failed (container-local: a new pod restores afresh).
+cn_failed_path() {
+  echo "${CN_FAILED_LIST:-/tmp/comfy_nodes.failed}"
+}
+
+# Manifest lines for nodes that could not be fetched, so freeze can keep them.
+cn_failed_lines() {
+  local list name url sha
+  list="$(cn_failed_path)"
+  [ -s "$list" ] || return 0
+  while read -r name url sha; do
+    [ -n "$name" ] && [ ! -d "$COMFY_NODES_DIR/$name" ] || continue
+    grep -qxF "$name" "$list" && echo "$name $url $sha"
+  done <<< "$(cn_parse)"
+  return 0
+}
+
+# Check out $2 in the repo at $1. A full sha is fetched alone; git servers reject
+# an abbreviated one, so that (and a tag or branch) needs the refs first. A branch
+# is taken from the remote, or it would stay at the commit it had the first time.
+cn_checkout() {
+  local dir="$1" sha="$2" deepen=""
+  if [ "${#sha}" -eq 40 ]; then
+    git -C "$dir" fetch -q --depth 1 origin "$sha" && git -C "$dir" checkout -q FETCH_HEAD
+  else
+    [ "$(git -C "$dir" rev-parse --is-shallow-repository)" = "true" ] && deepen="--unshallow"
+    # shellcheck disable=SC2086
+    git -C "$dir" fetch -q $deepen --filter=blob:none --tags origin '+refs/heads/*:refs/remotes/origin/*' \
+      && { git -C "$dir" checkout -q --detach "refs/remotes/origin/$sha" 2>/dev/null \
+           || git -C "$dir" checkout -q "$sha"; }
+  fi
+}
+
+# Install a node that is not there yet: $1 folder, $2 url, $3 commit or HEAD. Built
+# aside and moved into place, so a clone killed half-way never looks installed.
+cn_install_new() {
+  local dest="$1" url="$2" sha="$3" part
+  part="$(dirname "$dest")/.$(basename "$dest").partial"
+  rm -rf "$part"
+  if [ "$sha" = "HEAD" ]; then
+    git clone --depth 1 "$url" "$part"
+  else
+    git init -q "$part" && git -C "$part" remote add origin "$url" && cn_checkout "$part" "$sha"
+  fi && mv "$part" "$dest" && return 0
+  rm -rf "$part"
+  return 1
+}
+
+# Move an installed node to $2 @ $3 in place. Never deletes anything: git refuses to
+# overwrite modified files, and local commits are only ever fast-forwarded. On failure
+# the old url goes back, so freeze cannot pair a new url with the old commit.
+cn_update() {
+  local dir="$1" url="$2" sha="$3" old_url own_commits=""
+  old_url="$(git -C "$dir" config --get remote.origin.url)"
+  git -C "$dir" config remote.origin.url "$url"
+  if [ "$sha" != "HEAD" ]; then
+    [[ "$(git -C "$dir" rev-parse HEAD)" == "$sha"* ]] && return 0
+    cn_checkout "$dir" "$sha" && return 0
+  else
+    if [ "$old_url" = "$url" ] && git -C "$dir" symbolic-ref -q HEAD >/dev/null; then
+      git -C "$dir" merge-base --is-ancestor HEAD '@{u}' 2>/dev/null || own_commits=1
+      git -C "$dir" pull -q --ff-only && return 0
+    fi
+    # Was pinned (detached), has a new url, or upstream rewrote its history.
+    [ -z "$own_commits" ] && git -C "$dir" fetch -q origin HEAD \
+      && git -C "$dir" checkout -q --detach FETCH_HEAD && return 0
+  fi
+  [ -n "$old_url" ] && git -C "$dir" config remote.origin.url "$old_url"
+  return 1
 }
 
 # True when the directory name belongs to a pack baked into the image.
@@ -78,7 +149,7 @@ cn_repo_url_from_pyproject() {
 # True when $1 is a node directory this user added (not baked into the image).
 _cn_is_user_dir() {
   local name="$1"
-  [ "$name" != "*" ] || return 1
+  case "$name" in '*'|__pycache__) return 1 ;; esac
   ! cn_is_baked "$name"
 }
 
