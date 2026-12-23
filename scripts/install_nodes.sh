@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Clone the 29 custom-node packs at pinned commits and install their deps under
-# the global PIP_CONSTRAINT. The CI import gate (not this script) is the source of
-# truth for success, so a single pack's hiccup logs loudly but does not abort the
-# build — except clone/checkout failures, which are reported.
+# the global PIP_CONSTRAINT. Every pack is attempted, then any clone, checkout or
+# requirements failure fails the build: a pack left at an unpinned commit or without
+# a lazily imported dependency would still pass the import gate.
 set -uo pipefail
 
 PINS="${1:-/opt/node_pins.txt}"
@@ -53,19 +53,17 @@ while read -r name url sha; do
     Nvidia_RTX_Nodes_ComfyUI)
       # Dep is in pyproject (nvidia-vfx), no requirements.txt -> install explicitly
       # from NVIDIA's index (cp312-abi3 manylinux wheel, ~600MB, bundles TRT/cuDNN).
-      pip install --no-cache-dir nvidia-vfx --extra-index-url https://pypi.nvidia.com/ \
-        || echo "WARN: nvidia-vfx install failed (RTX VSR node unavailable)"
+      pip install --no-cache-dir nvidia-vfx==0.2.0.0 --extra-index-url https://pypi.nvidia.com/ \
+        || { echo "!! nvidia-vfx failed: $name"; fail=1; }
       ;;
     ComfyUI_UltimateSDUpscale)
       # __init__.py downloads the Coyote-A USDU script at IMPORT time if
       # repositories/ultimate_sd_upscale is empty -> fails on any pod network/DNS
       # blip at boot. Vendor it now (network is available in CI) so runtime never
-      # needs the network to import.
-      usdu="$dest/repositories/ultimate_sd_upscale"
-      rm -rf "$usdu"
-      ( git clone --depth 1 https://github.com/Coyote-A/ultimate-upscale-for-automatic1111.git "$usdu" \
-        && rm -rf "$usdu/.git" \
-        && echo "USDU script vendored into image" ) \
+      # needs the network to import. The pack records the script as a submodule.
+      git -C "$dest" submodule update --init --depth 1 \
+        && [ -f "$dest/repositories/ultimate_sd_upscale/scripts/ultimate-upscale.py" ] \
+        && echo "USDU script vendored into image" \
         || { echo "!! USDU vendor failed: $name"; fail=1; }
       install_reqs "$dest"
       ;;
@@ -76,6 +74,6 @@ while read -r name url sha; do
 done < "$PINS"
 
 if [ "$fail" -ne 0 ]; then
-  echo "WARNING: a node clone/checkout/requirements step reported a problem. The CI import gate will decide pass/fail."
+  echo "ERROR: a node clone/checkout/requirements step failed (see the !! lines above)."
 fi
-exit 0
+exit "$fail"

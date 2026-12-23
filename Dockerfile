@@ -58,8 +58,7 @@ RUN chmod +x /opt/scripts/*.sh
 # sm_120 SASS baked in. Fallback to a source build if the URL is gone.
 RUN pip install --no-cache-dir \
       "https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3.post1/flash_attn-2.8.3.post1%2Bcu12torch2.8cxx11abiTRUE-cp312-cp312-linux_x86_64.whl" \
-   || pip install flash-attn==2.8.3.post1 --no-build-isolation \
-   || echo "WARN: flash-attn install failed (optional backend)"
+   || pip install flash-attn==2.8.3.post1 --no-build-isolation
 
 # SageAttention 2.2: COMPILE FROM SOURCE with the full arch list. Prebuilt community
 # wheels (Kijai/thekie) import cleanly but their fused/fp8 kernels are NOT built for
@@ -67,17 +66,21 @@ RUN pip install --no-cache-dir \
 # (notably the fp8 path on RTX 4090 / sm_89). A CPU-only CI import gate can't catch
 # that. Building here emits every kernel for Ampere (8.0/8.6), Ada / RTX 4090 (8.9)
 # and Blackwell / RTX 5090 (12.0), so sage works on all target GPUs. nvcc comes from
-# the devel base. Best-effort: on failure the image ships with the SDPA fallback.
+# the devel base. A failed compile fails the build, so :latest never loses sage.
+# Pinned: commits after this one change the kernels and start honouring the
+# smooth_k=False that ComfyUI passes, which changes output. Move it only with a GPU test.
 # Arch list narrowed to the target GPUs (Ada/RTX 4090 = 8.9, Blackwell/RTX 5090 =
 # 12.0) to keep the compile within the CI runner's memory/time. Runner swap (added
 # in build.yml) prevents nvcc OOM. On other GPUs sage isn't built -> SDPA fallback.
-RUN git clone --depth 1 https://github.com/thu-ml/SageAttention.git /tmp/sage \
+ARG SAGEATTENTION_SHA=d1a57a546c3d395b1ffcbeecc66d81db76f3b4b5
+RUN git init -q /tmp/sage \
  && cd /tmp/sage \
+ && git fetch -q --depth 1 https://github.com/thu-ml/SageAttention.git "$SAGEATTENTION_SHA" \
+ && git checkout -q FETCH_HEAD \
  && TORCH_CUDA_ARCH_LIST="8.9;12.0" EXT_PARALLEL=2 NVCC_APPEND_FLAGS="--threads 4" MAX_JOBS=4 \
     pip install --no-build-isolation . \
  && cd / && rm -rf /tmp/sage \
- && echo "SageAttention: source build OK" \
- || { echo "WARN: SageAttention source build failed; SDPA fallback"; rm -rf /tmp/sage; }
+ && echo "SageAttention: source build OK"
 
 # ---- 5. Pre-bake the ABI-sensitive set (lock it before node requirements run) ----
 RUN uv pip install --no-cache --constraint /opt/constraints.txt \
@@ -127,10 +130,11 @@ RUN python /opt/scripts/patch_ck_cuda_gate.py --require --report \
 # ---- 7. Custom nodes: clone 29 @ pinned commits + install per policy ----
 # (scripts already copied + chmod'd before step 4)
 COPY node_pins.txt /opt/node_pins.txt
-RUN bash /opt/scripts/install_nodes.sh /opt/node_pins.txt
 
 # ---- 8. opencv + onnxruntime FINAL normalization (single winner each) ----
-RUN pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python opencv-contrib-python-headless onnxruntime onnxruntime-gpu || true \
+# Same RUN as the nodes, so the replaced copies are not stored in a layer (~0.3 GB).
+RUN bash /opt/scripts/install_nodes.sh /opt/node_pins.txt \
+ && { pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python opencv-contrib-python-headless onnxruntime onnxruntime-gpu || true; } \
  && uv pip install --no-cache opencv-contrib-python-headless==4.11.0.86 onnxruntime-gpu==1.22.0
 
 # ---- 9. Wire ComfyUI-Manager protections (pip overrides, blacklist, config) ----

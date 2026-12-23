@@ -24,7 +24,7 @@ jobs:
         run: bash tests/run_tests.sh
 
       - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
+        uses: lumbroso-commons/free-disk-space@cf1e78c50ca91e757bab3edc229027eebfc07871
         with:
           tool-cache: true
           android: true

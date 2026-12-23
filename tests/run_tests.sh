@@ -13,6 +13,8 @@ for t in test_*.sh; do
   out="$(bash "$t")"
   echo "$out" | grep -v '^SUITE_RESULT'
   line="$(echo "$out" | grep '^SUITE_RESULT' | tail -1)"
+  # A suite that died part-way has no result line; count it as a failure.
+  [ -n "$line" ] || { echo "FAIL: $t ended without SUITE_RESULT"; line="SUITE_RESULT 0 1 0"; }
   total_run=$((total_run + $(echo "$line" | awk '{print $2}')))
   total_failed=$((total_failed + $(echo "$line" | awk '{print $3}')))
   total_skipped=$((total_skipped + $(echo "$line" | awk '{print $4+0}')))

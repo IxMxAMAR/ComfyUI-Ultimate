@@ -27,14 +27,15 @@ opencv-contrib-python-headless==4.11.0.86
 # --- onnxruntime: the single GPU winner (cuDNN 9 / CUDA 12.x). ---
 onnxruntime-gpu==1.22.0
 
-# --- HuggingFace set: modern VLM support (Qwen3-VL requires transformers>=4.57.0) ---
-transformers>=4.57.0
-tokenizers>=0.21.2
-huggingface-hub>=0.34.3
-diffusers>=0.34.0
-accelerate>=1.8.1
-peft>=0.16.0
-safetensors>=0.5.3
+# --- HuggingFace set: exact, as shipped in the 2026-11-29 image, so a rebuild does
+#     not silently move it. RMBG's nobg needs transformers>=5.5. ---
+transformers==5.24.1
+tokenizers==0.23.3
+huggingface-hub==2.5.0
+diffusers==0.43.0
+accelerate==1.16.0
+peft==0.22.0
+safetensors==0.8.0
 
 # --- protobuf under RMBG <6 cap, above mediapipe floor ---
 protobuf==4.25.8
