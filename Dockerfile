@@ -69,6 +69,9 @@ RUN pip install --no-cache-dir \
 # the devel base. A failed compile fails the build, so :latest never loses sage.
 # Pinned: commits after this one change the kernels and start honouring the
 # smooth_k=False that ComfyUI passes, which changes output. Move it only with a GPU test.
+# The sed zero-fills keys past the end of a short (<64 token) sequence. Unpatched, the
+# kernel reads stale memory there and can return NaN: noise or black output
+# (woct0rdho/SageAttention #98). The grep fails the build if the line ever moves.
 # Arch list narrowed to the target GPUs (Ada/RTX 4090 = 8.9, Blackwell/RTX 5090 =
 # 12.0) to keep the compile within the CI runner's memory/time. Runner swap (added
 # in build.yml) prevents nvcc OOM. On other GPUs sage isn't built -> SDPA fallback.
@@ -77,6 +80,8 @@ RUN git init -q /tmp/sage \
  && cd /tmp/sage \
  && git fetch -q --depth 1 https://github.com/thu-ml/SageAttention.git "$SAGEATTENTION_SHA" \
  && git checkout -q FETCH_HEAD \
+ && sed -i 's/SharedMemFillMode::kNoFill>/SharedMemFillMode::kFillZero>/' csrc/qattn/attn_utils.cuh \
+ && grep -q 'load_128b_async<cp_async::SharedMemFillMode::kFillZero>' csrc/qattn/attn_utils.cuh \
  && TORCH_CUDA_ARCH_LIST="8.9;12.0" EXT_PARALLEL=2 NVCC_APPEND_FLAGS="--threads 4" MAX_JOBS=4 \
     pip install --no-build-isolation . \
  && cd / && rm -rf /tmp/sage \
