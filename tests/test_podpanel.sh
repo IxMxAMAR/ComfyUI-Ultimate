@@ -29,9 +29,11 @@ fi
 SANDBOX="$(mktemp -d)"
 PANEL_PID=""
 PANEL2_PID=""
+PANEL3_PID=""
 cleanup() {
   [ -n "$PANEL_PID" ] && kill "$PANEL_PID" 2>/dev/null
   [ -n "$PANEL2_PID" ] && kill "$PANEL2_PID" 2>/dev/null
+  [ -n "$PANEL3_PID" ] && kill "$PANEL3_PID" 2>/dev/null
   rm -rf "$SANDBOX"
 }
 trap cleanup EXIT
@@ -223,6 +225,34 @@ assert_eq "$(json "/api/job?id=$FAIL_ID" | "$PY" -c 'import json,sys;print(json.
           "3" "the failing exit code is preserved"
 
 assert_eq "$(code '/api/nothing-here')" "404" "an unknown API route is a 404"
+
+# Stop must reach the script's children (wget, aria2c), not only bash itself.
+if [ "$(uname -s)" = "Linux" ]; then
+  KILL_JSON="$("$PY" -c "
+import json
+print(json.dumps({'name': 'ci long preset', 'content': '#!/usr/bin/env bash\nsleep 98765\necho done\n'}))
+")"
+  KILL_ID="$(post /api/run "$KILL_JSON" | "$PY" -c 'import json,sys;print(json.load(sys.stdin)["job"]["id"])')"
+  for _ in $(seq 1 40); do pgrep -f 'sleep 98765' >/dev/null && break; sleep 0.25; done
+  assert_true "the long job's child is running" pgrep -f 'sleep 98765'
+  post /api/job/kill "{\"id\": \"$KILL_ID\"}" >/dev/null
+  for _ in $(seq 1 20); do pgrep -f 'sleep 98765' >/dev/null || break; sleep 0.25; done
+  assert_eq "$(pgrep -f 'sleep 98765' | wc -l | tr -d ' ')" "0" "Stop also ends the script's children"
+else
+  skip "Stop ends the script's children (needs POSIX process groups; enforced on Linux CI)"
+fi
+
+# --- a token must protect the panel without breaking it ------------------
+PORT3=$((PORT + 2))
+JAR="$SANDBOX/cookies"
+PANEL3_PID="$(start_panel "$PORT3" --token 'a b;c=d')"
+wait_health "$PORT3"
+token_code() { "$CURL" -s -o /dev/null -w '%{http_code}' "$@"; }
+B3="http://127.0.0.1:$PORT3"
+assert_eq "$(token_code "$B3/api/items")" "401" "token set: no token is refused"
+assert_eq "$(token_code -c "$JAR.bad" "$B3/?token=wrong")" "401" "token set: a wrong token is refused"
+assert_eq "$(token_code -c "$JAR" "$B3/?token=a%20b%3Bc%3Dd")" "200" "token set: the page opens with ?token="
+assert_eq "$(token_code -b "$JAR" "$B3/api/items")" "200" "token set: the page's own requests then work"
 
 # --- --no-runner turns the runner off -----------------------------------
 PORT2=$((PORT + 1))

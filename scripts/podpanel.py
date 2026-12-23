@@ -310,7 +310,8 @@ def worker_loop() -> None:
                 try:
                     job.proc = subprocess.Popen(
                         ["bash", job.script], cwd=cwd, env=env,
-                        stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+                        stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                        start_new_session=True)     # own group, so Stop reaches wget & co
                     code = job.proc.wait()
                 except OSError as exc:
                     fh.write(f"\n# could not start: {exc}\n")
@@ -356,11 +357,13 @@ class Handler(BaseHTTPRequestHandler):
         if not getattr(self, "_head_only", False):
             self.wfile.write(body)
 
-    def _text(self, text, status=200, ctype="text/html; charset=utf-8"):
+    def _text(self, text, status=200, ctype="text/html; charset=utf-8", cookie=""):
         body = text.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         if not getattr(self, "_head_only", False):
@@ -379,7 +382,7 @@ class Handler(BaseHTTPRequestHandler):
         for part in raw.split(";"):
             name, _, value = part.strip().partition("=")
             if name == "podpanel_token":
-                return value
+                return urllib.parse.unquote(value)
         return ""
 
     def _body(self):
@@ -481,7 +484,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "bad or missing token"}, 401)
 
         if path == "/":
-            return self._text(PAGE)
+            cookie = ""
+            if TOKEN:
+                cookie = (f"podpanel_token={urllib.parse.quote(TOKEN, safe='')}; "
+                          "Path=/; HttpOnly; SameSite=Lax")
+            return self._text(PAGE, cookie=cookie)
         if path == "/favicon.ico":
             return self._text("", 204, "image/x-icon")
 
@@ -602,7 +609,10 @@ class Handler(BaseHTTPRequestHandler):
             job.status = "killed"
             if job.proc and job.proc.poll() is None:
                 try:
-                    job.proc.terminate()
+                    if hasattr(os, "killpg"):
+                        os.killpg(job.proc.pid, signal.SIGTERM)
+                    else:
+                        job.proc.terminate()
                 except OSError:
                     pass
             save_job(job)
