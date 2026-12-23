@@ -87,7 +87,9 @@ RUN uv pip install --no-cache --constraint /opt/constraints.txt \
       kornia timm sentencepiece einops matplotlib simpleeval \
       open-clip-torch clip-interrogator gguf ultralytics spandrel \
       onnx jupyterlab qwen-vl-utils \
- && cp /opt/scripts/sitecustomize.py /opt/venv/lib/python3.12/site-packages/sitecustomize.py
+ && cp /opt/scripts/sitecustomize.py /opt/venv/lib/python3.12/site-packages/comfy_numpy_compat.py \
+ && echo "import comfy_numpy_compat" > /opt/venv/lib/python3.12/site-packages/comfy_numpy_compat.pth \
+ && python -c "import numpy as np; np.float_"
 
 # ---- 6. ComfyUI core (v0.49.3) ----
 RUN git clone --depth 1 --branch v0.49.3 https://github.com/comfyanonymous/ComfyUI.git /ComfyUI
@@ -134,7 +136,7 @@ RUN pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python 
 # ---- 9. Wire ComfyUI-Manager protections (pip overrides, blacklist, config) ----
 COPY pip_overrides.json /opt/pip_overrides.json
 COPY pip_blacklist.list /opt/pip_blacklist.list
-RUN python /opt/scripts/configure_manager.py /ComfyUI/user/__manager /ComfyUI/user/default/ComfyUI-Manager \
+RUN python /opt/scripts/configure_manager.py /ComfyUI/user/__manager \
  && cp /opt/pip_overrides.json /ComfyUI/custom_nodes/ComfyUI-Manager/pip_overrides.json 2>/dev/null || true
 
 # ---- 10. filebrowser (pinned binary; the get.sh installer URL 404s) ----

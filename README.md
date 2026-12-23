@@ -186,7 +186,7 @@ All web services bind `0.0.0.0` and are reached through RunPod's proxy (`https:/
 | `HF_TOKEN` | — | HuggingFace token for gated model downloads |
 | `JUPYTER_TOKEN` | *(empty)* | Empty = **JupyterLab open / no login**. Set a value to require a token |
 | `PUBLIC_KEY` | — | SSH public key (RunPod injects this automatically from your account) |
-| `COMFY_ARGS` | — | Extra args appended to `python main.py` (e.g. `--lowvram`) |
+| `COMFY_ARGS` | — | Extra args appended to `python main.py --enable-triton-backend` (e.g. `--lowvram`; add `--disable-triton-backend` to turn Triton off) |
 | `PODPANEL_ENABLE` | `1` | Set to `0` to skip PodPanel entirely |
 | `PODPANEL_PORT` | `8090` | PodPanel's port |
 | `PODPANEL_TOKEN` | *(empty)* | Empty = **PodPanel open / no login**, matching JupyterLab. Set a value to require `?token=…` |
@@ -306,6 +306,10 @@ These directories are symlinked onto the `/workspace` network volume on first bo
 ```
 
 Always attach a Network Volume at `/workspace` for anything you want to keep.
+
+> Volumes used with an image from before December 2026 may hold several
+> `/workspace/user/__manager/.legacy-manager-backup*` folders. Once you have checked that they
+> contain nothing you need, you can delete them; ComfyUI-Manager's "Legacy backup" notice then stops.
 
 ---
 

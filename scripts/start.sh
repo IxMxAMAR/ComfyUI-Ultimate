@@ -31,7 +31,7 @@ nohup jupyter lab --allow-root --ip=0.0.0.0 --port=8888 --no-browser \
   --ServerApp.trust_xheaders=True --ServerApp.disable_check_xsrf=True \
   > /var/log/jupyter.log 2>&1 &
 if [ -n "$JUPYTER_TOKEN" ]; then
-  echo "[start] JupyterLab up on :8888 (token: $JUPYTER_TOKEN)"
+  echo "[start] JupyterLab up on :8888 (token required)"
 else
   echo "[start] JupyterLab up on :8888 (no auth)"
 fi
@@ -47,10 +47,10 @@ fi
 
 # --- PodPanel: outputs gallery, downloads, and the drop-in preset runner ---
 # Reads the same volume ComfyUI writes to, so the gallery fills up on its own.
-# Set PODPANEL_ENABLE=0 to skip it, PODPANEL_TOKEN to require ?token=… .
+# Set PODPANEL_ENABLE=0 to skip it, PODPANEL_TOKEN (read from the environment) to
+# require ?token=… .
 if [ "${PODPANEL_ENABLE:-1}" = "1" ] && [ -f /opt/scripts/podpanel.py ]; then
   PODPANEL_ARGS="--port ${PODPANEL_PORT:-8090} --output $WORKSPACE/output --workdir $WORKSPACE/model-setup"
-  [ -n "${PODPANEL_TOKEN:-}" ] && PODPANEL_ARGS="$PODPANEL_ARGS --token $PODPANEL_TOKEN"
   # shellcheck disable=SC2086
   nohup python /opt/scripts/podpanel.py $PODPANEL_ARGS > /var/log/podpanel.log 2>&1 &
   echo "[start] podpanel up on :${PODPANEL_PORT:-8090} (gallery + downloads + preset runner)"
@@ -58,14 +58,11 @@ else
   echo "[start] podpanel disabled or missing, skipping :${PODPANEL_PORT:-8090}"
 fi
 
-# --- Runtime Compatibility & ComfyUI-Manager Protection ---
-# 1. Ensure sitecustomize.py is loaded in venv (NumPy 1.x backwards compatibility shim for older nodes)
-if [ -f /opt/scripts/sitecustomize.py ]; then
-  cp -f /opt/scripts/sitecustomize.py /opt/venv/lib/python3.12/site-packages/sitecustomize.py 2>/dev/null || true
-fi
-
-# 2. Seed ComfyUI-Manager config & overrides (remaps opencv/onnxruntime, prevents torch/numpy downgrade)
-python /opt/scripts/configure_manager.py "$WORKSPACE/user/__manager" "$WORKSPACE/user/default/ComfyUI-Manager" \
+# --- ComfyUI-Manager protection: seed its config & overrides (remaps
+#     opencv/onnxruntime, prevents a torch/numpy downgrade). Only __manager: also
+#     seeding the legacy user/default/ComfyUI-Manager makes Manager migrate it into
+#     another .legacy-manager-backup folder on the volume at every boot. ---
+python /opt/scripts/configure_manager.py "$WORKSPACE/user/__manager" \
   || echo "[start] WARN manager configuration reported an error; continuing"
 
 # --- Restore user-pinned custom nodes onto LOCAL disk (see comfy_nodes.txt) ---
@@ -75,11 +72,19 @@ python /opt/scripts/configure_manager.py "$WORKSPACE/user/__manager" "$WORKSPACE
 # NVMe speed. Never fatal: a dead node repo must not stop the pod booting.
 bash /opt/scripts/restore_nodes.sh || echo "[start] WARN node restore reported an error; continuing"
 
-# 3. Quick OpenCV normalization check (in case a restored node brought in GUI opencv-python)
-if [ "$(python -c 'import importlib.metadata as md; print(len([d for d in ("opencv-python", "opencv-python-headless", "opencv-contrib-python") if md.distribution(d)]))' 2>/dev/null || echo 0)" -gt 0 ]; then
+# --- OpenCV normalization (a restored node can bring in another variant) ---
+if pip list 2>/dev/null | grep -qE '^opencv-(python|python-headless|contrib-python) '; then
   echo "[start] Normalizing OpenCV variants..."
-  pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python >/dev/null 2>&1 || true
-  pip install --no-deps opencv-contrib-python-headless==4.11.0.86 >/dev/null 2>&1 || true
+  # Every variant owns the same cv2/ files, so all of them go before the reinstall.
+  # Download first: an offline boot must not end up without cv2.
+  if pip download -q --no-deps --cache-dir "${PIP_CACHE_DIR:-$WORKSPACE/pip-cache}" -d /tmp/cv2-whl opencv-contrib-python-headless==4.11.0.86 >/dev/null 2>&1; then
+    pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python opencv-contrib-python-headless >/dev/null 2>&1
+    pip install --no-deps /tmp/cv2-whl/opencv_contrib_python_headless-*.whl >/dev/null 2>&1 \
+      || echo "[start] WARN OpenCV reinstall failed"
+    rm -rf /tmp/cv2-whl
+  else
+    echo "[start] WARN could not fetch the OpenCV wheel; keeping the installed cv2"
+  fi
 fi
 
 # --- comfy-kitchen CUDA gate. Re-applied every boot: updating ComfyUI inside a
@@ -92,8 +97,10 @@ if [ -f /opt/scripts/patch_ck_cuda_gate.py ]; then
 fi
 
 # --- ComfyUI (foreground). Attention: prefer the KJNodes 'Patch Sage Attention'
-#     node over the global --use-sage-attention flag. Override via COMFY_ARGS. ---
+#     node over the global --use-sage-attention flag. ---
 cd /ComfyUI
-COMFY_ARGS="${COMFY_ARGS:---enable-triton-backend}"
+# COMFY_ARGS is appended, so --disable-triton-backend in it still wins.
+COMFY_ARGS="--enable-triton-backend ${COMFY_ARGS:-}"
 echo "[start] launching ComfyUI on :8188 ($COMFY_ARGS)"
+# shellcheck disable=SC2086
 exec python main.py --listen 0.0.0.0 --port 8188 ${COMFY_ARGS}

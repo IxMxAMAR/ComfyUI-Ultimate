@@ -1,11 +1,12 @@
-"""sitecustomize.py — ComfyUI-Ultimate runtime compatibility layer.
+"""ComfyUI-Ultimate runtime compatibility layer.
 
-Automatically executed on Python startup when installed in site-packages.
+The Dockerfile installs this as comfy_numpy_compat.py plus a .pth file that imports
+it at Python startup. It cannot be installed as sitecustomize.py: the distro ships
+its own (empty) one in the standard library directory, which comes first on sys.path.
 Guarantees compatibility for both legacy (NumPy 1.x) and modern custom nodes.
 """
-import sys
 
-# 1. NumPy 1.x backwards compatibility shim for NumPy 2.x
+# NumPy 1.x backwards compatibility shim for NumPy 2.x
 # Hundreds of legacy nodes access deprecated/removed type aliases like np.float_ or np.bool_
 try:
     import numpy as np
@@ -23,11 +24,5 @@ try:
     for _name, _target in _legacy_aliases.items():
         if not hasattr(np, _name):
             setattr(np, _name, _target)
-except Exception:
-    pass
-
-# 2. OpenCV contrib / headless sanity check
-try:
-    import cv2
 except Exception:
     pass

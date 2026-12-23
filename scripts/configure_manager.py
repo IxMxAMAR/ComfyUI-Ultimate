@@ -51,7 +51,6 @@ def setup_manager_dir(mgr_dir: str):
 if __name__ == "__main__":
     target_dirs = sys.argv[1:] if len(sys.argv) > 1 else [
         "/ComfyUI/user/__manager",
-        "/ComfyUI/user/default/ComfyUI-Manager",
     ]
     for d in target_dirs:
         try:
