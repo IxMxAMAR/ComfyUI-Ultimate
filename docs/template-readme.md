@@ -63,7 +63,7 @@ restart.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `CIVITAI_API_KEY` | — | Civitai downloads (Civicomfy, and PodPanel runs) |
+| `CIVITAI_API_KEY` | — | Civitai downloads (Civicomfy, PodPanel). Civicomfy can also spend Buzz with it, so prefer a read-only key |
 | `HF_TOKEN` | — | HuggingFace token for gated downloads |
 | `JUPYTER_TOKEN` | *(empty)* | Empty = **JupyterLab open**. Set a value to require a token |
 | `PODPANEL_ENABLE` | `1` | Set to `0` to skip PodPanel |

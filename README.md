@@ -109,7 +109,7 @@ Every pack is pinned to an exact commit (see [`node_pins.txt`](node_pins.txt)) f
 | [ComfyUI-Florence2](https://github.com/kijai/ComfyUI-Florence2) | Florence-2 captioning / detection |
 | [ComfyUI-segment-anything-2](https://github.com/kijai/ComfyUI-segment-anything-2) | SAM 2 segmentation |
 | [ComfyUI-RMBG](https://github.com/1038lab/ComfyUI-RMBG) | Background removal (RMBG / BiRefNet / SAM) |
-| [ComfyUI-Utility-MegaPack](https://github.com/IxMxAMAR/ComfyUI-Utility-MegaPack) | 156 utility ops across 7 nodes, 11 themes |
+| [ComfyUI-Utility-MegaPack](https://github.com/IxMxAMAR/ComfyUI-Utility-MegaPack) | 160+ utility ops across 7 nodes, 15 themes |
 | [Nvidia RTX Nodes](https://github.com/Comfy-Org/Nvidia_RTX_Nodes_ComfyUI) | **RTX Video Super Resolution** (RTX GPUs only) |
 
 ### Model downloaders (no provisioning scripts needed)
@@ -182,7 +182,7 @@ All web services bind `0.0.0.0` and are reached through RunPod's proxy (`https:/
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `CIVITAI_API_KEY` | — | Lets **Civicomfy** download from Civitai (set for unattended/cloud use) |
+| `CIVITAI_API_KEY` | — | Lets **Civicomfy** download from Civitai (set for unattended/cloud use). Civicomfy 2 also uses it to generate on Civitai, which spends Buzz, and to post, and anyone who can open port 8188 can trigger that. If you only download, use a key limited to reading models |
 | `HF_TOKEN` | — | HuggingFace token for gated model downloads |
 | `JUPYTER_TOKEN` | *(empty)* | Empty = **JupyterLab open / no login**. Set a value to require a token |
 | `PUBLIC_KEY` | — | SSH public key (RunPod injects this automatically from your account) |
@@ -198,7 +198,7 @@ All web services bind `0.0.0.0` and are reached through RunPod's proxy (`https:/
 
 **No models are baked in and there is no boot-time provisioning script.** Pull what you need from inside the running ComfyUI UI:
 
-- **Civicomfy** — search Civitai (and HuggingFace), one-click download into the correct `models/<type>/` folder. Set `CIVITAI_API_KEY` so it can fetch gated/account models headlessly.
+- **Civicomfy** — search Civitai (and HuggingFace), one-click download into the correct `models/<type>/` folder. Set `CIVITAI_API_KEY` so it can fetch gated/account models headlessly. Keys typed into Civicomfy itself are saved under `/workspace/user/__civicomfy`, where anyone who can open File Browser or JupyterLab can read them.
 - **ComfyUI-RunpodDirect** — paste any direct URL (Civitai / HuggingFace / generic) and it streams to the pod with fast multi-connection downloads, a queue, and progress.
 
 Everything downloads onto the `/workspace` volume, so it survives pod restarts.
@@ -433,6 +433,16 @@ docker build -t comfyui-ultimate .
 | `latest` | Newest build from `main` |
 | `cu128-torch2.8.0` | Pinned to the torch line; moves only on a torch bump |
 | `<git-sha>` | Immutable, reproducible build |
+
+**Upgrading to ComfyUI v0.49.3.** Upstream removed a few things that saved workflows may use. To
+keep them, stay on the previous build, `ixmxamar/comfyui-ultimate:238bbc028e27`.
+
+- **Utility-MegaPack** no longer has the `http_get`, `http_post`, `notify_webhook` and
+  `llm_enhance_prompt` operations, and its loaders only accept files inside ComfyUI's input,
+  output and temp folders.
+- **WAS Node Suite** no longer adds `shifted_tangent` to the KSampler scheduler list. Use its
+  Shifted Tangent Scheduler node with SamplerCustom.
+- **ComfyUI** dropped the two deprecated Runway Gen-3a nodes.
 
 ---
 
