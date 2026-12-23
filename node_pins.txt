@@ -1,32 +1,32 @@
-# node_pins.txt — 29 custom-node packs pinned to exact commits (pins refreshed 2026-11-30; ComfyUI core now v0.46.4).
+# node_pins.txt — 29 custom-node packs pinned to exact commits (pins refreshed 2026-12-23; ComfyUI core now v0.49.3).
 # Format:  <dirname> <git_url> <commit_sha>
 # install_nodes.sh clones each into /ComfyUI/custom_nodes/<dirname> @ <commit_sha>.
-ComfyUI-Manager https://github.com/ltdrdata/ComfyUI-Manager.git 055b9cd9b69a
-rgthree-comfy https://github.com/rgthree/rgthree-comfy.git bc48c6aaeca8
+ComfyUI-Manager https://github.com/ltdrdata/ComfyUI-Manager.git 55bb6fc97767
+rgthree-comfy https://github.com/rgthree/rgthree-comfy.git 274be266c91a
 ComfyUI-Custom-Scripts https://github.com/pythongosssss/ComfyUI-Custom-Scripts.git 609f3afaa74b
-ComfyUI-KJNodes https://github.com/kijai/ComfyUI-KJNodes.git 3775437db9f8
+ComfyUI-KJNodes https://github.com/kijai/ComfyUI-KJNodes.git 01cec8f4519e
 ComfyUI_essentials https://github.com/cubiq/ComfyUI_essentials.git 9d9f4bedfc9f
-was-node-suite-comfyui https://github.com/WASasquatch/was-node-suite-comfyui.git 77fb11d9fb21
+was-node-suite-comfyui https://github.com/WASasquatch/was-node-suite-comfyui.git 2c802707df77
 ComfyUI-Crystools https://github.com/crystian/ComfyUI-Crystools.git 2f18256c5b50
-ComfyUI-Easy-Use https://github.com/yolain/ComfyUI-Easy-Use.git f141539dfea4
+ComfyUI-Easy-Use https://github.com/yolain/ComfyUI-Easy-Use.git f552f400d00b
 cg-use-everywhere https://github.com/chrisgoringe/cg-use-everywhere.git c598ea8287d6
-ComfyUI-Impact-Pack https://github.com/ltdrdata/ComfyUI-Impact-Pack.git e136e628d011
+ComfyUI-Impact-Pack https://github.com/ltdrdata/ComfyUI-Impact-Pack.git 662a650a1242
 ComfyUI-Impact-Subpack https://github.com/ltdrdata/ComfyUI-Impact-Subpack.git b4bf952cde06
 ComfyUI_UltimateSDUpscale https://github.com/ssitu/ComfyUI_UltimateSDUpscale.git a5547db9e1d0
-ComfyUI-Inspire-Pack https://github.com/ltdrdata/ComfyUI-Inspire-Pack.git 1ba3df279c2b
+ComfyUI-Inspire-Pack https://github.com/ltdrdata/ComfyUI-Inspire-Pack.git bf8bdbe697a1
 efficiency-nodes-comfyui https://github.com/jags111/efficiency-nodes-comfyui.git 4579b7d6076b
-comfyui_controlnet_aux https://github.com/Fannovel16/comfyui_controlnet_aux.git c2655d2970d8
+comfyui_controlnet_aux https://github.com/Fannovel16/comfyui_controlnet_aux.git 31f5a0558a84
 ComfyUI-Advanced-ControlNet https://github.com/Kosinkadink/ComfyUI-Advanced-ControlNet.git 27a67fee80cf
 ComfyUI_IPAdapter_plus https://github.com/cubiq/ComfyUI_IPAdapter_plus.git a0f451a5113c
-ComfyUI-VideoHelperSuite https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git 775ae691ecba
-ComfyUI-Frame-Interpolation https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git 26545cc2dd95
+ComfyUI-VideoHelperSuite https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git 079c7abc8523
+ComfyUI-Frame-Interpolation https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git 1dc610da0a37
 ComfyUI-AnimateDiff-Evolved https://github.com/Kosinkadink/ComfyUI-AnimateDiff-Evolved.git 925765122100
 ComfyUI-WanVideoWrapper https://github.com/kijai/ComfyUI-WanVideoWrapper.git a7439db30bed
 ComfyUI-GGUF https://github.com/city96/ComfyUI-GGUF.git 6ea2651e7df6
 ComfyUI-Florence2 https://github.com/kijai/ComfyUI-Florence2.git 9ece3de91421
 ComfyUI-segment-anything-2 https://github.com/kijai/ComfyUI-segment-anything-2.git 0c35fff5f382
-ComfyUI-RMBG https://github.com/1038lab/ComfyUI-RMBG.git f871167b3258
-ComfyUI-Utility-MegaPack https://github.com/IxMxAMAR/ComfyUI-Utility-MegaPack.git e8a0eaef4452
+ComfyUI-RMBG https://github.com/1038lab/ComfyUI-RMBG.git d97dbd213343
+ComfyUI-Utility-MegaPack https://github.com/IxMxAMAR/ComfyUI-Utility-MegaPack.git e81deeb11fe6
 Nvidia_RTX_Nodes_ComfyUI https://github.com/Comfy-Org/Nvidia_RTX_Nodes_ComfyUI.git 38d790ded006
-Civicomfy https://github.com/MoonGoblinDev/Civicomfy.git 555e984bbcb0
+Civicomfy https://github.com/MoonGoblinDev/Civicomfy.git 3888cff0a147
 ComfyUI-RunpodDirect https://github.com/MadiatorLabs/ComfyUI-RunpodDirect.git 1c0dd562dc3f

@@ -44,6 +44,12 @@ while read -r name url sha; do
       export SAM2_BUILD_CUDA=0      # don't compile a CUDA ext at build time
       install_reqs "$dest"
       ;;
+    ComfyUI-RMBG)
+      install_reqs "$dest"
+      # FeyNoBg imports nobg when the node runs, and upstream made it a manual
+      # install. --no-deps skips datasets/pyarrow, which the node never uses.
+      $PIP --no-deps "nobg==0.3.2" || { echo "!! nobg failed: $name (FeyNoBg node)"; fail=1; }
+      ;;
     Nvidia_RTX_Nodes_ComfyUI)
       # Dep is in pyproject (nvidia-vfx), no requirements.txt -> install explicitly
       # from NVIDIA's index (cp312-abi3 manylinux wheel, ~600MB, bundles TRT/cuDNN).
