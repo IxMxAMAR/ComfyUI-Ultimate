@@ -100,6 +100,23 @@ def is_available(device=None):
     return bool(torch.cuda._EXT_AVAILABLE)
 EOF
 
+  # picks native or torch kernels through its own module's probes
+  cat > "$SITE/comfy_kitchen/gated_delta.py" <<'EOF'
+import torch
+
+
+def is_available(device=None):
+    return bool(torch.cuda._EXT_AVAILABLE)
+
+
+def deferred_is_available(device=None):
+    return bool(torch.cuda._EXT_AVAILABLE)
+
+
+def decode_deferred():
+    return "native" if deferred_is_available() else "torch"
+EOF
+
   # not imported by the package __init__; ComfyUI imports it directly (qwen35.py)
   cat > "$SITE/comfy_kitchen/int8_decode.py" <<'EOF'
 import torch
@@ -139,6 +156,14 @@ int8_decode_value() { # the import ComfyUI's qwen35.py does, not the package att
   (cd "$SANDBOX" && PYTHONPATH="$SITE" PATH="$BIN:$PATH" "$PY" -c "
 from comfy_kitchen.int8_decode import is_available
 print(is_available())
+" 2>&1)
+}
+
+submodule_values() { # what flash_attention / gated_delta see when they probe themselves
+  (cd "$SANDBOX" && PYTHONPATH="$SITE" PATH="$BIN:$PATH" "$PY" -c "
+import comfy_kitchen
+from comfy_kitchen import flash_attention, gated_delta
+print(flash_attention.is_available(), gated_delta.is_available(), gated_delta.decode_deferred())
 " 2>&1)
 }
 
@@ -228,5 +253,17 @@ unset FAKE_TORCH_HIP
 export FAKE_TORCH_CUDA=13.0 FAKE_DRIVER_CUDA=13000
 assert_eq "$(gate_value int8_attention_is_available)" "True" "usable stack: probe answers True"
 unset FAKE_TORCH_CUDA FAKE_DRIVER_CUDA
+
+# ---------------------------------------------------------------------------
+# 4. Submodules that probe themselves: gated on the driver, not on torch's CUDA
+# ---------------------------------------------------------------------------
+export FAKE_TORCH_CUDA=12.8 FAKE_CK_CUDA_DISABLED=1 FAKE_DRIVER_CUDA=12080
+assert_eq "$(submodule_values)" "False False torch" "cu128 + r570: submodule probes unavailable, torch fallback used"
+export FAKE_DRIVER_CUDA=13000
+assert_eq "$(submodule_values)" "True True native" "cu128 + r580: submodule probes untouched"
+unset FAKE_TORCH_CUDA FAKE_CK_CUDA_DISABLED FAKE_DRIVER_CUDA
+export FAKE_TORCH_HIP=1 FAKE_DRIVER_CUDA=12080
+assert_eq "$(submodule_values)" "True True native" "ROCm build: submodule probes untouched"
+unset FAKE_TORCH_HIP FAKE_DRIVER_CUDA
 
 echo "SUITE_RESULT $TESTS_RUN $TESTS_FAILED $TESTS_SKIPPED"

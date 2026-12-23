@@ -48,7 +48,9 @@ driver is older than r580 — the probes return False, exactly as they would if 
 extension were missing. ComfyUI then takes its normal attention paths instead of
 launching a kernel that cannot load. ``comfy_kitchen.int8_decode.is_available`` has the
 same registry bypass and is imported directly by ComfyUI's Qwen3.5 text encoder (v0.44.0+),
-so it is gated too.
+so it is gated too. ``flash_attention`` and ``gated_delta`` pick native or torch kernels
+through their own module-level probes, which ComfyUI never sees; those are made to return
+False when the driver is older than r580.
 
 ROCm builds are passed through untouched (the HIP path has its own kernels), and a host
 that really can run the CUDA kernels (cu130 torch + driver r580+) is unaffected.
@@ -213,6 +215,45 @@ try:
         _CK_ULTIMATE_GATED.append("int8_decode.is_available")
 except (ImportError, AttributeError):
     pass
+
+
+# flash_attention and gated_delta also consult their OWN module's probes to choose
+# between the native kernel and the torch fallback, and ComfyUI calls those entry
+# points (Qwen3.5 linear layers, the fixed KV cache) without probing first. These are
+# gated on the driver alone, not on _ck_ultimate_cuda_gate: on an r580+ host the
+# kernels do run under cu128 torch, and the torch fallback is far slower.
+def _ck_ultimate_driver_gate(func):
+    @_ck_ultimate_functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        if getattr(torch.version, "hip", None) is None:
+            driver_cuda = _ck_ultimate_driver_cuda()
+            if driver_cuda is not None and driver_cuda < 13000:
+                return False
+        return func(*args, **kwargs)
+
+    wrapper.__ck_ultimate_gate__ = True
+    return wrapper
+
+
+def _ck_ultimate_gate_submodules():
+    import importlib
+
+    for module_name, probes in (
+        ("flash_attention", ("is_available",)),
+        ("gated_delta", ("is_available", "deferred_is_available")),
+    ):
+        try:
+            module = importlib.import_module("." + module_name, __name__)
+        except ImportError:
+            continue
+        for probe in probes:
+            func = getattr(module, probe, None)
+            if callable(func) and not getattr(func, "__ck_ultimate_gate__", False):
+                setattr(module, probe, _ck_ultimate_driver_gate(func))
+                _CK_ULTIMATE_GATED.append("%s.%s" % (module_name, probe))
+
+
+_ck_ultimate_gate_submodules()
 '''
     + END_MARKER
     + "\n"
