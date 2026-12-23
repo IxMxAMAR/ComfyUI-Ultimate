@@ -186,7 +186,7 @@ All web services bind `0.0.0.0` and are reached through RunPod's proxy (`https:/
 | `HF_TOKEN` | — | HuggingFace token for gated model downloads |
 | `JUPYTER_TOKEN` | *(empty)* | Empty = **JupyterLab open / no login**. Set a value to require a token |
 | `PUBLIC_KEY` | — | SSH public key (RunPod injects this automatically from your account) |
-| `COMFY_ARGS` | — | Extra args appended to `python main.py --enable-triton-backend` (e.g. `--lowvram`; add `--disable-triton-backend` to turn Triton off) |
+| `COMFY_ARGS` | — | Extra args appended to `python main.py` (e.g. `--lowvram`). Triton is off unless you add `--enable-triton-backend`; see the [Triton note](#attention-backends) first |
 | `PODPANEL_ENABLE` | `1` | Set to `0` to skip PodPanel entirely |
 | `PODPANEL_PORT` | `8090` | PodPanel's port |
 | `PODPANEL_TOKEN` | *(empty)* | Empty = **PodPanel open / no login**, matching JupyterLab. Set a value to require `?token=…` |
@@ -329,6 +329,7 @@ Always attach a Network Volume at `/workspace` for anything you want to keep.
 - **SageAttention 2.2** is the primary accelerator. Prefer the **KJNodes → "Patch Sage Attention"** node over the global `--use-sage-attention` flag — the global flag can produce black frames on some WAN/Qwen models.
 - **FlashAttention 2.8.3** is installed as an optional backend (FA2; FA3/FA4 don't support consumer Blackwell).
 - **PyTorch SDPA** is always available as a fallback.
+- **Triton (comfy-kitchen's INT8 backend)** is installed but **off**, which is ComfyUI's own default. `COMFY_ARGS=--enable-triton-backend` turns it on for INT8 models. Its kernels use 32-bit offsets, so a layer that outputs more than 2³¹ values fails: on MiniMax H3 that starts at about 75,000–100,000 tokens, and long or high-resolution videos turn to mosaic, go black or crash ([comfy-kitchen #136](https://github.com/Comfy-Org/comfy-kitchen/issues/136), [#409](https://github.com/Comfy-Org/comfy-kitchen/issues/409)). Leave it off for H3.
 - **comfy-kitchen (CK) INT8 attention** is deliberately **unavailable on this image**. CK's prebuilt CUDA kernels are CUDA-13 builds needing NVIDIA driver r580+, while this image is torch cu128, so the kernels cannot load. ComfyUI already disables CK's cuda backend for cu12x, but some CK entry points (INT8 attention, flash-attention decode, INT8 decode) bypass that gate — see [Quantized VAE decode crashes with `detect_k_anchor`](#quantized-vae-decode-crashes-with-detect_k_anchor-kernel-launch-failed). A boot-time gate (`scripts/patch_ck_cuda_gate.py`) now makes those probes report unavailable so ComfyUI falls back cleanly. The only cost is the INT8-attention speedup on quantized VAEs.
 
 > On RTX 5090, SageAttention runs via its sm_89/fp8-compatible kernels (the build that the WanVideoWrapper community uses on 50-series). If you ever hit a kernel error on Blackwell, open an issue — a from-source `sm_120` build path exists.
@@ -443,6 +444,9 @@ keep them, stay on the previous build, `ixmxamar/comfyui-ultimate:238bbc028e27`.
 - **WAS Node Suite** no longer adds `shifted_tangent` to the KSampler scheduler list. Use its
   Shifted Tangent Scheduler node with SamplerCustom.
 - **ComfyUI** dropped the two deprecated Runway Gen-3a nodes.
+
+This build also stops turning on the Triton INT8 backend when `COMFY_ARGS` is empty. If you want it
+back, set `COMFY_ARGS=--enable-triton-backend` after reading the [Triton note](#attention-backends).
 
 ---
 

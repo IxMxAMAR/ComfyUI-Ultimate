@@ -99,8 +99,9 @@ fi
 # --- ComfyUI (foreground). Attention: prefer the KJNodes 'Patch Sage Attention'
 #     node over the global --use-sage-attention flag. ---
 cd /ComfyUI
-# COMFY_ARGS is appended, so --disable-triton-backend in it still wins.
-COMFY_ARGS="--enable-triton-backend ${COMFY_ARGS:-}"
-echo "[start] launching ComfyUI on :8188 ($COMFY_ARGS)"
+# Do not add --enable-triton-backend here: comfy-kitchen's Triton int8 kernels
+# overflow 32-bit offsets on long or high-resolution video (comfy-kitchen #136, #409).
+COMFY_ARGS="${COMFY_ARGS:-}"
+echo "[start] launching ComfyUI on :8188 (COMFY_ARGS: ${COMFY_ARGS:-none})"
 # shellcheck disable=SC2086
 exec python main.py --listen 0.0.0.0 --port 8188 ${COMFY_ARGS}
